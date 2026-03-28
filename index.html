@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Mini Clash Royale PRO MAX</title>
+
+<style>
+body { font-family: Arial; text-align:center; background:#1a1a1a; color:white; }
+
+#arena {
+ width:600px; height:300px;
+ margin:auto;
+ border:2px solid white;
+ position:relative;
+ background:#2c5;
+ overflow:hidden;
+}
+
+.troop {
+ width:20px;
+ height:20px;
+ border-radius:50%;
+ position:absolute;
+}
+
+.player { background:blue; }
+.enemy { background:red; }
+
+.hpbar {
+ position:absolute;
+ width:20px;
+ height:4px;
+ background:red;
+ top:-6px;
+}
+
+.hpfill {
+ height:100%;
+ background:lime;
+}
+
+.tower {
+ position:absolute;
+ width:40px;
+ height:40px;
+ background:gray;
+ text-align:center;
+ font-size:10px;
+}
+
+.card {
+ display:inline-block;
+ padding:10px;
+ border:1px solid white;
+ margin:5px;
+ cursor:pointer;
+}
+
+.selected { border:2px solid yellow; }
+
+button { padding:10px; margin:5px; cursor:pointer; }
+</style>
+</head>
+
+<body>
+
+<h1>Mini Clash Royale PRO MAX</h1>
+
+<p>Copas: <span id="trophies">0</span></p>
+<p>Elixir: <span id="elixir">10</span></p>
+
+<div id="arena"></div>
+
+<h2>Cartas</h2>
+<div id="cards"></div>
+
+<button onclick="spawnTroop()">Enviar tropa</button>
+<button onclick="resetGame()">Nueva partida</button>
+
+<p id="chest"></p>
+
+<script>
+
+// PROGRESO
+let unlockedCards = JSON.parse(localStorage.getItem("cartas")) || ['Caballero'];
+let trophies = parseInt(localStorage.getItem("trophies")) || 0;
+let difficulty = parseFloat(localStorage.getItem("difficulty")) || 1;
+let progressIndex = parseInt(localStorage.getItem("progressIndex")) || 0;
+
+let elixir = 10;
+let selectedCard = null;
+
+// TODAS LAS CARTAS
+let cards = [
+{name:'Caballero',hp:60,damage:6,cost:3,speed:1.5},
+{name:'Arquero',hp:40,damage:5,cost:2,speed:1.8},
+{name:'MiniPEKKA',hp:70,damage:12,cost:4,speed:1.2},
+{name:'Valquiria',hp:90,damage:9,cost:4,speed:1.1},
+{name:'Montapuercos',hp:80,damage:11,cost:4,speed:1.6},
+{name:'Bruja',hp:60,damage:7,cost:5,speed:1},
+{name:'Lanzafuegos',hp:50,damage:10,cost:4,speed:1.3}
+];
+
+// ORDEN DE DESBLOQUEO
+let unlockOrder = [
+'Arquero',
+'MiniPEKKA',
+'Valquiria',
+'Montapuercos',
+'Bruja',
+'Lanzafuegos'
+];
+
+let troops=[], enemyTroops=[], towers=[];
+let lastSpawn=0;
+let gameEnded=false;
+
+// TORRES
+function createTower(x,y,team){
+ let t=document.createElement('div');
+ t.className='tower';
+ t.style.left=x+'px';
+ t.style.top=y+'px';
+ t.innerText='120';
+ document.getElementById('arena').appendChild(t);
+ towers.push({el:t,x,y,hp:120,team});
+}
+
+function setup(){
+ createTower(550,50,'enemy');
+ createTower(550,200,'enemy');
+ createTower(10,50,'player');
+ createTower(10,200,'player');
+}
+
+// CARTAS
+function renderCards(){
+ let div=document.getElementById('cards');
+ div.innerHTML='';
+
+ cards.forEach(c=>{
+  if(unlockedCards.includes(c.name)){
+   let el=document.createElement('div');
+   el.className='card';
+   el.innerText=c.name+' ('+c.cost+')';
+
+   el.onclick=()=>{selectedCard=c; highlight(el)};
+   div.appendChild(el);
+  }
+ });
+}
+
+function highlight(el){
+ document.querySelectorAll('.card').forEach(c=>c.classList.remove('selected'));
+ el.classList.add('selected');
+}
+
+// CREAR TROPA
+function createTroop(x,y,card,isEnemy=false){
+ let el=document.createElement('div');
+ el.className='troop ' + (isEnemy ? 'enemy' : 'player');
+ el.style.left=x+'px';
+ el.style.top=y+'px';
+
+ let bar=document.createElement('div');
+ bar.className='hpbar';
+
+ let fill=document.createElement('div');
+ fill.className='hpfill';
+
+ bar.appendChild(fill);
+ el.appendChild(bar);
+
+ document.getElementById('arena').appendChild(el);
+
+ return {...card,el,x,y,maxHp:card.hp,hpFill:fill};
+}
+
+// SPAWN
+function spawnTroop(){
+ if(gameEnded) return;
+
+ let now=Date.now();
+ if(now-lastSpawn<2000) return;
+
+ if(!selectedCard) return alert('Elige carta');
+ if(elixir<selectedCard.cost) return alert('Sin elixir');
+
+ elixir-=selectedCard.cost;
+ lastSpawn=now;
+
+ troops.push(createTroop(50,Math.random()*260,selectedCard));
+}
+
+// ENEMIGO
+function spawnEnemy(){
+ if(gameEnded) return;
+ if(Math.random()<0.4) return;
+
+ let c=cards[Math.floor(Math.random()*cards.length)];
+
+ enemyTroops.push(createTroop(520,Math.random()*260,{
+  ...c,
+  hp:c.hp*difficulty,
+  damage:c.damage*difficulty
+ },true));
+}
+setInterval(spawnEnemy,3000);
+
+// COMBATE
+function move(){
+ if(gameEnded) return;
+
+ function fight(a,b){
+  if(Math.abs(a.x-b.x)<20 && Math.abs(a.y-b.y)<20){
+
+   a.hp-=b.damage;
+   b.hp-=a.damage;
+
+   a.hpFill.style.width=(a.hp/a.maxHp*100)+'%';
+   b.hpFill.style.width=(b.hp/b.maxHp*100)+'%';
+
+   if(a.hp<=0) a.el.remove();
+   if(b.hp<=0) b.el.remove();
+  }
+ }
+
+ troops.forEach(t=>{
+  t.x+=t.speed*1.5;
+  t.el.style.left=t.x+'px';
+
+  enemyTroops.forEach(e=>fight(t,e));
+
+  towers.forEach(tw=>{
+   if(tw.team==='enemy' && Math.abs(t.x-tw.x)<20){
+    tw.hp-=t.damage;
+    tw.el.innerText=Math.floor(tw.hp);
+   }
+  });
+ });
+
+ enemyTroops.forEach(t=>{
+  t.x-=t.speed;
+  t.el.style.left=t.x+'px';
+
+  troops.forEach(p=>fight(t,p));
+
+  towers.forEach(tw=>{
+   if(tw.team==='player' && Math.abs(t.x-tw.x)<20){
+    tw.hp-=t.damage;
+    tw.el.innerText=Math.floor(tw.hp);
+   }
+  });
+ });
+
+ troops=troops.filter(t=>t.hp>0);
+ enemyTroops=enemyTroops.filter(t=>t.hp>0);
+}
+setInterval(move,50);
+
+// ELIXIR
+setInterval(()=>{
+ if(elixir<10) elixir+=0.1;
+ document.getElementById('elixir').innerText=elixir.toFixed(1);
+},100);
+
+// GANAR / PERDER
+function checkGame(){
+ if(gameEnded) return;
+
+ towers.forEach(t=>{
+  if(t.hp<=0){
+   gameEnded=true;
+
+   if(t.team==='enemy'){
+    trophies+=30;
+    difficulty+=0.2;
+    unlockNextCard();
+    alert('GANASTE');
+   }else{
+    trophies-=28;
+    alert('PERDISTE');
+   }
+
+   save();
+  }
+ });
+
+ document.getElementById('trophies').innerText=trophies;
+}
+setInterval(checkGame,500);
+
+// 🔥 DESBLOQUEO EN ORDEN
+function unlockNextCard(){
+ if(progressIndex < unlockOrder.length){
+  let newCard = unlockOrder[progressIndex];
+  unlockedCards.push(newCard);
+  progressIndex++;
+
+  document.getElementById('chest').innerText =
+   'Nueva carta: ' + newCard;
+ }
+}
+
+// GUARDAR
+function save(){
+ localStorage.setItem('cartas',JSON.stringify(unlockedCards));
+ localStorage.setItem('trophies',trophies);
+ localStorage.setItem('difficulty',difficulty);
+ localStorage.setItem('progressIndex',progressIndex);
+}
+
+// RESET PARTIDA
+function resetGame(){
+ location.reload();
+}
+
+// START
+setup();
+renderCards();
+document.getElementById('trophies').innerText=trophies;
+
+</script>
+</body>
+</html>
+
+
+
+
+
